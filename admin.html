@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Portfolio admin</title>
+<style>
+:root{--bg:#0e0f11;--bg2:#15171a;--ln:#2a2d33;--tx:#e9e9ea;--mu:#8b9096;--ac:#e8833a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 Inter,system-ui,sans-serif}
+.w{max-width:760px;margin:0 auto;padding:28px 18px 120px}h1{font-size:26px;letter-spacing:.04em;text-transform:uppercase;margin:0 0 4px}h2{font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:var(--ac);margin:34px 0 12px}
+.card{background:var(--bg2);border:1px solid var(--ln);border-radius:14px;padding:20px}
+label{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mu);margin:14px 0 6px}
+input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:8px;color:var(--tx);padding:10px;font:inherit;font-size:14px}
+input[type=checkbox]{width:auto}
+button,.b{background:none;border:1px solid var(--ln);color:var(--tx);border-radius:10px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.b:hover{border-color:var(--ac)}.p{background:var(--ac);border-color:var(--ac);color:#111;font-weight:600}.d{color:#e66}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--ln)}.row:last-child{border:0}.row small{color:var(--mu)}
+.chip{border-radius:30px;padding:6px 14px;margin:0 6px 6px 0;font-size:12px;color:var(--mu)}.chip.on{background:var(--ac);border-color:var(--ac);color:#111}
+.note{font-size:12px;color:var(--mu)}.ok{color:#6c6}.err{color:#e66}.up{color:var(--ac)}.pf{font-size:12px;color:var(--mu);word-break:break-all;padding:2px 0}
+.bar{height:8px;border:1px solid var(--ln);border-radius:6px;overflow:hidden;margin:12px 0 6px}.bar i{display:block;height:100%;background:var(--ac);transition:width .3s}
+details{margin-top:10px;border-top:1px solid var(--ln);padding-top:6px}summary{cursor:pointer;color:var(--ac);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+[hidden]{display:none!important}
+</style></head><body><div class="w">
+<h1>Portfolio admin</h1><p class="note">Only works with your GitHub access token. Visitors can open this page but cannot change anything. <a class="b" href="index.html" style="padding:3px 10px">← Back to site</a></p>
+
+<h2>1 · Connect to GitHub</h2>
+<div class="card"><form id="cn">
+<label>GitHub username</label><input id="o" required><label>Repository name</label><input id="r" required><label>Branch</label><input id="br" value="main" required>
+<label>Access token</label><input id="t" type="password" autocomplete="off" required>
+<p class="note">Create it once: GitHub → profile photo → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token. Repository access: <b>Only select repositories</b> → this repo. Permissions → Repository permissions → <b>Contents: Read and write</b>. Copy the token (shown once) and paste it above. It is stored only in this browser.</p>
+<button class="p" type="submit">Save &amp; connect</button> <button type="button" id="fg" class="d">Forget token</button> <span id="cs" class="note"></span></form></div>
+
+<div id="main" hidden>
+<h2>2 · Your projects</h2><div class="card"><div id="ls"></div><p style="margin:16px 0 0"><button class="p" id="nw">+ Add new project</button></p></div>
+<div id="fmw" hidden><h2 id="fh">3 · Project</h2><div class="card"><form id="ff">
+<label>Title</label><input id="ft" required>
+<label>Categories (tick one or more; the first decides the image folder)</label><div id="cats"></div>
+<label>Description</label><textarea id="fd" rows="3"></textarea>
+<label>Software used (tap to select)</label><div id="sw"></div><input id="fs" placeholder="Other software (comma separated, optional)">
+<label>Images (first = thumbnail)</label><input id="fi" type="file" accept="image/*" multiple><div id="il"></div>
+<label>3D model (.fbx)</label><input id="fm" type="file" accept=".fbx"><div id="om"></div><div id="mt"></div>
+<label>Turntable video (mp4 / webm, optional)</label><input id="fv" type="file" accept="video/*"><div id="ov"></div>
+<label>Marmoset Viewer / ArtStation link (optional)</label><input id="fl" type="url" placeholder="https://">
+<div id="pg" hidden></div><p id="st" class="note"></p>
+<p><button class="p" type="submit" id="sb">Save to GitHub</button> <button type="button" id="cx">Cancel</button></p></form></div></div></div>
+</div>
+<script src="site.config.js"></script>
+<script src="assets/vendor/three.min.js"></script><script src="assets/vendor/fflate.min.js"></script><script src="assets/vendor/FBXLoader.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CATS=[['Characters','characters'],['Hard Surface','hard-surface'],['Organic','organic'],['Props & Assets','props'],['Texturing & Materials','texturing'],['Environment Art','environments'],['Other Projects','other']];
+const SL=[['albedo','Albedo (base colour)'],['normal','Normal'],['roughness','Roughness'],['metalness','Metalness'],['emissive','Emissive'],['opacity','Opacity (transparent / glass)']];
+let cfg=JSON.parse(localStorage.getItem('ghcfg')||'null'),PR=[],HDR='',EP=null,IMGS=[],OLDM='',OLDV='',MTX=[],MN=[],BUSY=false,MTP=0,MTK=0;
+const slug=s=>String(s).toLowerCase().replace(/\.[^.]+$/,e=>e).replace(/[^a-z0-9.]+/g,'-').replace(/^-+|-+$/g,'')||'file';
+const MB=f=>f.size?'<small>'+(f.size/1048576).toFixed(1)+' MB</small>':'<small>saved</small>';
+const b64=f=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)});
+const u8=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
+async function api(m,p,b){const r=await fetch('https://api.github.com/repos/'+cfg.o+'/'+cfg.r+'/contents/'+p.split('/').map(encodeURIComponent).join('/')+(m=='GET'?'?ref='+encodeURIComponent(cfg.b)+'&t='+Date.now():''),{method:m,headers:{Authorization:'Bearer '+cfg.t,Accept:'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(r.status+' '+(e.message||r.statusText))}return r.json()}
+async function put(path,content,msg){let sha;try{sha=(await api('GET',path)).sha}catch(e){if(!/^404/.test(e.message))throw e}await api('PUT',path,{message:msg,content,branch:cfg.b,sha})}
+const txt64=s=>btoa(unescape(encodeURIComponent(s)));
+async function loadPR(){const g=await api('GET','projects.js'),t=new TextDecoder().decode(u8(g.content));HDR=t.slice(0,t.indexOf('window.PROJECTS'));const w={};new Function('window',t)(w);PR=w.PROJECTS||[]}
+const savePR=()=>put('projects.js',txt64(HDR+'window.PROJECTS = '+JSON.stringify(PR,null,2)+';\n'),'Update projects list');
+/* connect */
+(function(){const h=location.hostname,m=h.match(/^(.+)\.github\.io$/),seg=location.pathname.split('/')[1];$('#o').value=cfg?cfg.o:(m?m[1]:'');$('#r').value=cfg?cfg.r:(m?(seg&&!/\./.test(seg)?seg:h):'');$('#br').value=cfg?cfg.b:'main';if(cfg)$('#t').value=cfg.t})();
+$('#cn').onsubmit=async e=>{e.preventDefault();cfg={o:$('#o').value.trim(),r:$('#r').value.trim(),b:$('#br').value.trim(),t:$('#t').value.trim()};$('#cs').textContent='Connecting…';
+ try{await loadPR();localStorage.setItem('ghcfg',JSON.stringify(cfg));$('#cs').innerHTML='<span class="ok">Connected ✓</span>';start()}catch(er){$('#cs').innerHTML='<span class="err">Could not connect: '+esc(er.message)+'</span>'}};
+$('#fg').onclick=()=>{localStorage.removeItem('ghcfg');cfg=null;$('#t').value='';$('#main').hidden=true;$('#cs').textContent='Token removed from this browser.'};
+function start(){$('#main').hidden=false;rl();const m=location.hash.match(/edit=(.+)/);if(m){const p=PR.find(x=>x.id==decodeURIComponent(m[1]));if(p)openF(p)}}
+function rl(){$('#ls').innerHTML=PR.map((p,i)=>`<div class="row"><span>${esc(p.title)}<br><small>${esc((p.categories||[]).join(' · '))}${p.model?' · 3D':''}</small></span><span><button data-e="${i}">Edit</button> <button data-u="${i}" title="Move up">↑</button> <button data-d="${i}" title="Move down">↓</button> <button class="d" data-x="${i}">Delete</button></span></div>`).join('')||'<p class="note">No projects yet.</p>'}
+$('#ls').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.e!==undefined)return openF(PR[+d.e]);
+ try{if(d.u!==undefined||d.d!==undefined){const i=+(d.u??d.d),j=d.u!==undefined?i-1:i+1;if(j<0||j>=PR.length)return;[PR[i],PR[j]]=[PR[j],PR[i]];await savePR()}
+ if(d.x!==undefined){const p=PR[+d.x];if(!confirm('Delete "'+p.title+'" from the website? (Its image files stay in the repository.)'))return;PR.splice(+d.x,1);await savePR()}rl()}catch(er){alert('Failed: '+er.message);await loadPR();rl()}};
+$('#nw').onclick=()=>openF(null);$('#cx').onclick=()=>$('#fmw').hidden=true;
+/* form */
+$('#cats').innerHTML=CATS.map(([n])=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0;text-transform:none;letter-spacing:0;font-size:14px;color:var(--tx)"><input type="checkbox" value="${esc(n)}">${esc(n)}</label>`).join('');
+$('#sw').innerHTML=((window.SITE&&SITE.software)||[]).map(s=>`<button type="button" class="chip" data-n="${esc(s.name)}">${esc(s.name)}</button>`).join('');
+$('#sw').onclick=e=>{const b=e.target.closest('.chip');if(b)b.classList.toggle('on')};
+function rIL(){$('#il').innerHTML=IMGS.map((f,k)=>`<div class="row" style="padding:4px 0"><span class="pf">${k?'':'★ '}${esc(f.name)} ${MB(f)}</span><button type="button" class="d" data-ri="${k}">✕ Remove</button></div>`).join('')}
+function rOld(){const r=(k,w)=>`<div class="row" style="padding:4px 0"><span class="pf ok">✓ Current ${w} kept — choose a file above to replace it</span><button type="button" class="d" data-ro="${k}">✕ Remove</button></div>`;$('#om').innerHTML=OLDM?r('m','model'):'';$('#ov').innerHTML=OLDV?r('v','video'):''}
+async function names(src){let buf;if(typeof src=='string'){const r=await fetch(src+'?t='+Date.now());if(!r.ok)throw 0;buf=await r.arrayBuffer()}else buf=await src.arrayBuffer();const g=new THREE.FBXLoader().parse(buf,''),s=new Set();g.traverse(o=>{if(o.isMesh)[].concat(o.material).forEach(q=>s.add(q.name))});return[...s]}
+function rMT(){$('#mt').innerHTML='<p class="note">Materials found in this FBX — add maps per material (all optional). Use PNG or JPG. Opacity: white = solid, black = transparent.</p>'+MN.map((n,i)=>{const r=MTX.find(z=>z.name==n)||{};return`<details${Object.keys(r).length>1?' open':''}><summary>${esc(n||'(unnamed material)')}</summary>`+SL.map(([k,l])=>`<label>${l} map</label>${r[k]?`<div class="row" style="padding:4px 0"><span class="pf ok">✓ current map kept</span><button type="button" class="d" data-rm="${i}|${k}">✕ Remove</button></div>`:''}<input type="file" accept="image/png,image/jpeg,image/webp" data-mi="${i}" data-k="${k}">`+(k=='normal'?`<label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0"><input type="checkbox" data-dx="${i}" ${r.normalIsDirectX?'checked':''}> Normal map is DirectX style (flip green channel)</label>`:'')).join('')+'</details>'}).join('')}
+async function matSync(){const k=++MTK,f=$('#fm').files[0],src=f||OLDM;MN=[];if(!src){$('#mt').textContent='';return}MTP++;$('#mt').innerHTML='<p class="note">Reading materials…</p>';
+ try{const ns=await names(src);if(k!=MTK)return;MN=ns;rMT()}catch(er){if(k==MTK)$('#mt').textContent='Could not read the materials from this FBX.'}finally{MTP--}}
+function openF(p){EP=p;IMGS=[];OLDM=OLDV='';MTX=[];MN=[];MTK++;$('#ff').reset();$('#pg').hidden=true;$('#st').textContent='';$('#fh').textContent=p?'3 · Edit project':'3 · New project';
+ document.querySelectorAll('#cats input').forEach(c=>c.checked=!!p&&(p.categories||[]).includes(c.value));document.querySelectorAll('#sw .chip').forEach(c=>c.classList.remove('on'));
+ if(p){$('#ft').value=p.title;$('#fd').value=p.description||'';$('#fl').value=p.link||'';const sn=[...document.querySelectorAll('#sw .chip')].map(c=>c.dataset.n),oth=[];(p.software||[]).forEach(n=>{const c=sn.includes(n)&&[...document.querySelectorAll('#sw .chip')].find(x=>x.dataset.n==n);if(c)c.classList.add('on');else oth.push(n)});$('#fs').value=oth.join(', ');
+  IMGS=(p.images||[]).map(x=>({name:x.caption||x.src.split('/').pop(),old:1,src:x.src,caption:x.caption}));OLDM=p.model||'';OLDV=p.video||'';MTX=JSON.parse(JSON.stringify(p.materials||[]))}
+ rIL();rOld();matSync();$('#fmw').hidden=false;$('#fmw').scrollIntoView({behavior:'smooth'})}
+$('#fi').onchange=e=>{[...e.target.files].forEach(f=>{if(!IMGS.some(x=>x.name==f.name&&x.size==f.size))IMGS.push(f)});e.target.value='';rIL()};
+$('#fm').onchange=matSync;
+$('#ff').addEventListener('click',e=>{const b=e.target.closest('button[data-ri],button[data-ro],button[data-rm]');if(!b)return;const d=b.dataset;
+ if(d.ri!==undefined){IMGS.splice(+d.ri,1);rIL()}else if(d.ro){if(d.ro=='m'){OLDM='';if(!$('#fm').files[0])matSync()}else OLDV='';rOld()}
+ else{const[i,k]=d.rm.split('|'),r=MTX.find(z=>z.name==MN[+i]);if(r)delete r[k];b.closest('.row').remove()}});
+$('#ff').onsubmit=async e=>{e.preventDefault();if(BUSY)return;BUSY=true;const st=$('#st');
+ try{if(MTP)throw new Error('still reading the FBX materials — wait a moment and try again');
+  const title=$('#ft').value.trim();let cats=[...document.querySelectorAll('#cats input:checked')].map(c=>c.value);if(!cats.length)cats=['Other Projects'];
+  const folder=CATS.find(c=>c[0]==cats[0])[1],id=EP?EP.id:(slug(title)+(PR.some(p=>p.id==slug(title))?'-'+Date.now().toString(36):'')),
+  newImgs=IMGS.filter(x=>!x.old),mf=$('#fm').files[0],vf=$('#fv').files[0],mIn=[...document.querySelectorAll('#mt input[type=file]')].filter(z=>z.files[0]),
+  all=[...newImgs,mf,...mIn.map(z=>z.files[0]),vf].filter(Boolean),S=new Map(all.map(f=>[f,'wait'])),tot=all.reduce((s,f)=>s+f.size,0)||1;let dn=0;
+  const draw=()=>{const pc=Math.round(dn/tot*100),v=[...S.values()];$('#pg').hidden=false;$('#pg').innerHTML=`<div class="bar"><i style="width:${pc}%"></i></div><p class="note">${pc}% · ${v.filter(x=>x=='ok').length}/${all.length} files uploaded</p>`+all.map(f=>`<div class="pf ${S.get(f)=='ok'?'ok':S.get(f)=='err'?'err':S.get(f)=='up'?'up':''}">${{wait:'○ Waiting',up:'⟳ Uploading',ok:'✓ Uploaded',err:'✕ Failed'}[S.get(f)]} — ${esc(f.name)} ${MB(f)}</div>`).join('')};
+  const up=async(f,path,txt)=>{S.set(f,'up');draw();try{await put(path,txt?await b64(new Blob([await f.text()])):await b64(f),'Add '+path);S.set(f,'ok');dn+=f.size;draw();return path}catch(er){S.set(f,'err');draw();throw er}};
+  draw();const images=[];for(let n=0;n<IMGS.length;n++){const x=IMGS[n];images.push(x.old?{src:x.src,caption:x.caption||''}:{src:await up(x,'images/'+folder+'/'+slug(x.name)),caption:n?'Image '+(n+1):'Main render'})}
+  let model=OLDM;if(mf)model=await up(mf,'models/'+slug(mf.name));let video=OLDV;if(vf)video=await up(vf,'videos/'+slug(vf.name));
+  const materials=[];for(const n of MN){const r={...(MTX.find(z=>z.name==n)||{}),name:n};for(const inp of mIn.filter(z=>MN[+z.dataset.mi]==n)){const f=inp.files[0],ext=(f.name.match(/\.[^.]+$/)||['.png'])[0].toLowerCase();r[inp.dataset.k]=await up(f,'textures/'+id+'/'+slug(n)+'_'+inp.dataset.k+ext)}
+   const dx=document.querySelector('#mt input[data-dx="'+MN.indexOf(n)+'"]');if(dx){if(dx.checked)r.normalIsDirectX=true;else delete r.normalIsDirectX}if(Object.keys(r).length>1)materials.push(r)}
+  if(!images.length&&!model&&!video)throw new Error('add an image, an FBX or a video');
+  const sw=[...document.querySelectorAll('#sw .on')].map(c=>c.dataset.n).concat($('#fs').value.split(',').map(x=>x.trim()).filter(Boolean));
+  const o={id,title,categories:cats,description:$('#fd').value.trim(),software:sw,images};if(model)o.model=model;if(materials.length)o.materials=materials;if(video)o.video=video;if($('#fl').value.trim())o.link=$('#fl').value.trim();
+  st.textContent='Saving project list…';await loadPR();const i=PR.findIndex(p=>p.id==id);if(i>=0)PR[i]=o;else PR.push(o);await savePR();
+  st.innerHTML='<span class="ok">Saved ✓</span> It appears on your site in about 1–2 minutes (hard refresh: Ctrl/Cmd + Shift + R).';rl();$('#fmw').hidden=true;
+ }catch(er){st.innerHTML='<span class="err">Failed: '+esc(er.message)+'</span>'}BUSY=false};
+if(cfg)loadPR().then(start).catch(er=>{$('#cs').innerHTML='<span class="err">Could not connect: '+esc(er.message)+'</span>'});
+</script></body></html>
